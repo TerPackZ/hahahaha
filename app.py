@@ -16,9 +16,9 @@ from portal_db import (
 )
 
 from portal_db import init_portal_db, insert_portal_request, get_all_portal_requests
-from cert_db import init_cert_db, insert_cert_request, get_all_cert_requests
-from ecp_db import init_ecp_db, insert_ecp_request, get_all_ecp_requests
-from event_db import init_event_db, insert_event_request, get_all_event_requests
+from cert_db import init_cert_db, insert_cert_request, get_all_cert_requests, delete_cert_request
+from ecp_db import init_ecp_db, insert_ecp_request, get_all_ecp_requests, delete_ecp_request
+from event_db import init_event_db, insert_event_request, get_all_event_requests, delete_event_request
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "change-me-in-production")
@@ -77,6 +77,29 @@ def portal_request():
 
 
 # --- Админ: логин и просмотр заявок из отдельной БД ---
+
+@app.route("/admin/cert-requests/<int:req_id>/delete", methods=["POST"])
+def admin_cert_delete(req_id):
+    # если у тебя уже есть глобальный before_request на /admin, 
+    # отдельная проверка не обязательна, но можно оставить:
+    # if session.get("role") != "admin": ...
+
+    delete_cert_request(req_id)
+    flash(f"Заявка на справку #{req_id} удалена.", "success")
+    return redirect(url_for("admin_cert_requests"))
+
+@app.route("/admin/ecp-requests/<int:req_id>/delete", methods=["POST"])
+def admin_ecp_delete(req_id):
+    delete_ecp_request(req_id)
+    flash(f"Заявка на ЭЦП #{req_id} удалена.", "success")
+    return redirect(url_for("admin_ecp_requests"))
+
+@app.route("/admin/event-requests/<int:req_id>/delete", methods=["POST"])
+def admin_event_delete(req_id):
+    delete_event_request(req_id)
+    flash(f"Заявка на мероприятие #{req_id} удалена.", "success")
+    return redirect(url_for("admin_event_requests"))
+
 @app.route("/admin/logout")
 def admin_logout():
     session.pop("is_admin", None)
@@ -472,4 +495,12 @@ def ecp_support():
 # ---------- запуск ----------
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(
+        host="0.0.0.0",
+        port=443,
+        ssl_context=(
+            "/root/.acme.sh/penis.ilable.ru_ecc/penis.ilable.ru.cer",   # сертификат
+            "/root/.acme.sh/penis.ilable.ru_ecc/penis.ilable.ru.key"      # приватный ключ
+        ),
+        debug=True
+    )

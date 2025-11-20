@@ -112,3 +112,11 @@ def get_all_ecp_requests() -> List[Tuple]:
     rows = cur.fetchall()
     conn.close()
     return rows
+
+def delete_ecp_request(req_id: int):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM ecp_requests WHERE id = ?", (req_id,))
+    conn.commit()
+    conn.close()
+

@@ -110,3 +110,10 @@ def get_all_event_requests() -> List[Tuple]:
     rows = cur.fetchall()
     conn.close()
     return rows
+
+def delete_event_request(req_id: int):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM event_requests WHERE id = ?", (req_id,))
+    conn.commit()
+    conn.close()

@@ -106,3 +106,11 @@ def get_all_cert_requests() -> List[Tuple]:
     rows = cur.fetchall()
     conn.close()
     return rows
+
+def delete_cert_request(req_id: int):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM cert_requests WHERE id = ?", (req_id,))
+    conn.commit()
+    conn.close()
+

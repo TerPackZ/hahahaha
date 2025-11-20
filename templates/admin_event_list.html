@@ -66,8 +66,18 @@
                         <div class="card-line"><strong>Комментарий:</strong> {{ comment }}</div>
                     {% endif %}
                 </div>
+
+                <div class="card-footer">
+                    <form class="inline-form"
+                          method="post"
+                          action="{{ url_for('admin_event_delete', req_id=id) }}"
+                          onsubmit="return confirm('Удалить заявку на мероприятие #{{ id }}?');">
+                        <button type="submit" class="danger-btn">Удалить</button>
+                    </form>
+                </div>
             </li>
         {% endfor %}
     </ul>
 {% endif %}
 {% endblock %}
+
