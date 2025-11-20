@@ -7,7 +7,7 @@
     </p>
 
     <label class="form-field">
-        <span>ФИО ответственного организатора*</span>
+        <span>ФИО ответственнoго организатора*</span>
         <input name="full_name" required placeholder="Иванов Иван Иванович">
     </label>
 
@@ -23,7 +23,7 @@
 
     <label class="form-field">
         <span>Название мероприятия*</span>
-        <input name="event_title" required placeholder="Например, &laquo;День открытых дверей&raquo;">
+        <input name="event_title" required placeholder="Например, «День открытых дверей»">
     </label>
 
     <label class="form-field">
@@ -110,7 +110,17 @@
 
     <label class="form-field">
         <span>Телефон для связи*</span>
-        <input type="tel" name="phone" required placeholder="+7…">
+        <input
+            type="tel"
+            name="phone"
+            id="phone"
+            required
+            placeholder="Только цифры, 11 символов"
+            minlength="11"
+            maxlength="11"
+            pattern="\d{11}"
+            inputmode="numeric"
+        >
     </label>
 
     <label class="form-field">
@@ -124,7 +134,7 @@
                   placeholder="Особенности площадки, сценарий, пожелания по расстановке оборудования и т.п."></textarea>
     </label>
 
-    <!-- СОГЛАСИЕ НА ОБРАБОТКУ ПЕРСОНАЛЬНЫХ ДАННЫХ -->
+    <!-- СОГЛАСИЕ -->
     <div class="form-field">
         <label>
             <input type="checkbox" id="consent-checkbox" name="consent" required disabled>
@@ -136,25 +146,12 @@
     <button class="primary-btn" type="submit" id="submit-btn">Отправить заявку</button>
 </form>
 
-<!-- Модальное окно согласия -->
+<!-- Модальное окно -->
 <div id="consent-modal" style="display:none; position:fixed; z-index:1000; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.5); display:flex; justify-content:center; align-items:center;">
     <div style="background:white; padding:20px; border-radius:8px; width:90%; max-width:600px; max-height:80vh; overflow:auto; position:relative;">
         <span id="consent-modal-close" style="position:absolute; top:10px; right:15px; font-size:24px; cursor:pointer;">&times;</span>
         <h3>Согласие на обработку персональных данных</h3>
-        <div id="consent-text" style="height:200px; overflow-y:auto; border:1px solid #ddd; padding:10px; margin:10px 0; background:#fafafa;">
-            <p><strong>Согласие на обработку персональных данных</strong></p>
-            <p>Настоящим я, субъект персональных данных, в соответствии с Федеральным законом от 27.07.2006 № 152-ФЗ «О персональных данных», свободно, своей волей и в своём интересе даю согласие [Название организации] на обработку моих персональных данных.</p>
-            <p>Под обработкой персональных данных понимается любое действие (операция) или совокупность действий (операций), совершаемых с использованием средств автоматизации или без использования таких средств с персональными данными, включая сбор, запись, систематизацию, накопление, хранение, уточнение (обновление, изменение), извлечение, использование, передачу (распространение, предоставление, доступ), обезличивание, блокирование, удаление, уничтожение персональных данных.</p>
-            <p>Согласие предоставляется на обработку следующих персональных данных: фамилия, имя, отчество, статус/роль, название и тип мероприятия, дата и время проведения, место, ожидаемое количество участников, перечень необходимого мультимедийного оборудования, потребность в записи и трансляции, контактный телефон, адрес электронной почты, а также дополнительная информация, указанная в комментарии.</p>
-            <p>Настоящее согласие действует бессрочно. Я вправе отозвать своё согласие в любое время посредством направления письменного уведомления по адресу [указать адрес] или электронной почте [указать email].</p>
-            <p>Обработка персональных данных осуществляется с целью организации мультимедийного сопровождения мероприятия и связи со мной для уточнения деталей.</p>
-        </div>
-        <div style="text-align:right; margin-top:1rem;">
-            <button id="accept-consent-btn" class="primary-btn" disabled style="padding:8px 16px;">Принять и закрыть</button>
-        </div>
-    </div>
-</div>
-
+<div id="consent-text" style="height:200px; overflow-y:auto; border:1px solid #ddd; padding:10px; margin:10px 0; background:#fafafa;"> <p><strong>Согласие на обработку персональных данных</strong></p> <p>Настоящим я, субъект персональных данных, в соответствии с Федеральным законом от 27.07.2006 № 152-ФЗ «О персональных данных», свободно, своей волей и в своём интересе даю согласие [Название организации] на обработку моих персональных данных.</p> <p>Под обработкой персональных данных понимается любое действие (операция) или совокупность действий (операций), совершаемых с использованием средств автоматизации или без использования таких средств с персональными данными, включая сбор, запись, систематизацию, накопление, хранение, уточнение (обновление, изменение), извлечение, использование, передачу (распространение, предоставление, доступ), обезличивание, блокирование, удаление, уничтожение персональных данных.</p> <p>Согласие предоставляется на обработку следующих персональных данных: фамилия, имя, отчество, статус/роль, название и тип мероприятия, дата и время проведения, место, ожидаемое количество участников, перечень необходимого мультимедийного оборудования, потребность в записи и трансляции, контактный телефон, адрес электронной почты, а также дополнительная информация, указанная в комментарии.</p> <p>Настоящее согласие действует бессрочно. Я вправе отозвать своё согласие в любое время посредством направления письменного уведомления по адресу [указать адрес] или электронной почте [указать email].</p> <p>Обработка персональных данных осуществляется с целью организации мультимедийного сопровождения мероприятия и связи со мной для уточнения деталей.</p> </div> <div style="text-align:right; margin-top:1rem;"> <button id="accept-consent-btn" class="primary-btn" disabled style="padding:8px 16px;">Принять и закрыть</button> </div> </div> </div>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const consentCheckbox = document.getElementById('consent-checkbox');
@@ -164,13 +161,31 @@ document.addEventListener('DOMContentLoaded', function () {
     const consentText = document.getElementById('consent-text');
     const acceptBtn = document.getElementById('accept-consent-btn');
 
-    let scrolledToBottom = false;
+    // === Ограничение телефона: только цифры, максимум 11 ===
+    const phoneInput = document.getElementById('phone');
 
-    // Открыть соглашение
+    phoneInput.addEventListener('input', function () {
+        let digits = this.value.replace(/\D/g, '');
+        digits = digits.slice(0, 11);
+        this.value = digits;
+    });
+
+    phoneInput.addEventListener('keydown', function (e) {
+        const allowedKeys = [
+            'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight',
+            'Tab', 'Home', 'End'
+        ];
+        if (allowedKeys.includes(e.key)) return;
+
+        if (!/^\d$/.test(e.key) || this.value.length >= 11) {
+            e.preventDefault();
+        }
+    });
+
+    // Открыть модалку
     showLink.addEventListener('click', function (e) {
         e.preventDefault();
         modal.style.display = 'flex';
-        scrolledToBottom = false;
         acceptBtn.disabled = true;
         consentText.scrollTop = 0;
     });
@@ -183,20 +198,19 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Прокрутка → разрешить принять
     consentText.addEventListener('scroll', () => {
-        if (!scrolledToBottom && consentText.scrollHeight - consentText.scrollTop <= consentText.clientHeight + 2) {
-            scrolledToBottom = true;
+        if (consentText.scrollHeight - consentText.scrollTop <= consentText.clientHeight + 2) {
             acceptBtn.disabled = false;
         }
     });
 
-    // Принять соглашение
+    // Принять
     acceptBtn.addEventListener('click', () => {
         consentCheckbox.checked = true;
         consentCheckbox.disabled = false;
         modal.style.display = 'none';
     });
 
-    // Защита от отправки без согласия
+    // Защита
     document.getElementById('main-form').addEventListener('submit', function (e) {
         if (!consentCheckbox.checked) {
             e.preventDefault();
@@ -206,3 +220,4 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 {% endblock %}
+

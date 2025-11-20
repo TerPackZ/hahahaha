@@ -112,7 +112,17 @@
 
     <label class="form-field">
         <span>Телефон</span>
-        <input type="tel" name="phone" placeholder="+7…">
+        <input
+            type="tel"
+            name="phone"
+            id="phone"
+            placeholder="Только цифры, 11 символов"
+            minlength="11"
+            maxlength="11"
+            pattern="\d{11}"
+            inputmode="numeric"
+            required
+        >
     </label>
 
     <label class="form-field">
@@ -160,8 +170,37 @@ document.addEventListener('DOMContentLoaded', function () {
     const closeBtn = document.getElementById('consent-modal-close');
     const consentText = document.getElementById('consent-text');
     const acceptBtn = document.getElementById('accept-consent-btn');
+    const phoneInput = document.getElementById('phone');
 
     let scrolledToBottom = false;
+
+    // ====== ОГРАНИЧЕНИЕ ПОЛЯ ТЕЛЕФОНА ======
+    phoneInput.addEventListener('input', function () {
+        let digits = this.value.replace(/\D/g, ''); // убираем всё, что не цифра
+        digits = digits.slice(0, 11);               // максимум 11 символов
+        this.value = digits;
+    });
+
+    phoneInput.addEventListener('keydown', function (e) {
+        const allowedKeys = [
+            'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight',
+            'Tab', 'Home', 'End'
+        ];
+
+        if (allowedKeys.includes(e.key)) return;
+
+        if (!/^\d$/.test(e.key) || this.value.length >= 11) {
+            e.preventDefault();
+        }
+    });
+
+    // Защита от отправки без согласия (на случай обхода required)
+    document.getElementById('main-form').addEventListener('submit', function (e) {
+        if (!consentCheckbox.checked) {
+            e.preventDefault();
+            alert('Пожалуйста, примите согласие на обработку персональных данных.');
+        }
+    });
 
     // Открыть соглашение
     showLink.addEventListener('click', function (e) {
@@ -192,14 +231,7 @@ document.addEventListener('DOMContentLoaded', function () {
         consentCheckbox.disabled = false;
         modal.style.display = 'none';
     });
-
-    // Защита от отправки без согласия (на случай обхода required)
-    document.getElementById('main-form').addEventListener('submit', function (e) {
-        if (!consentCheckbox.checked) {
-            e.preventDefault();
-            alert('Пожалуйста, примите согласие на обработку персональных данных.');
-        }
-    });
 });
 </script>
 {% endblock %}
+

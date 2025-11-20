@@ -1,5 +1,5 @@
 import sqlite3
-from typing import List, Tuple  # ← добавляем ЭТО
+from typing import List, Tuple, Optional
 
 CERT_DB_PATH = "cert_requests.db"
 
@@ -56,7 +56,7 @@ def insert_cert_request(
     email: str,
     phone: str,
     comment: str,
-):
+) -> None:
     conn = get_conn()
     cur = conn.cursor()
     cur.execute(
@@ -90,6 +90,7 @@ def insert_cert_request(
     conn.commit()
     conn.close()
 
+
 def get_all_cert_requests() -> List[Tuple]:
     conn = get_conn()
     cur = conn.cursor()
@@ -107,7 +108,32 @@ def get_all_cert_requests() -> List[Tuple]:
     conn.close()
     return rows
 
-def delete_cert_request(req_id: int):
+
+def get_cert_request_by_id(req_id: int) -> Optional[Tuple]:
+    """
+    Получить одну заявку по id.
+    Порядок полей совпадает с get_all_cert_requests.
+    """
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT id, created_at, cert_type, full_name, birth_date,
+               student_id, faculty, program, course,
+               form_of_study, funding, period_from, period_to,
+               language, pickup_method, email, phone, comment
+        FROM cert_requests
+        WHERE id = ?
+        """,
+        (req_id,),
+    )
+    row = cur.fetchone()
+    conn.close()
+    return row
+
+
+def delete_cert_request(req_id: int) -> None:
+    """Удалить заявку по id."""
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("DELETE FROM cert_requests WHERE id = ?", (req_id,))

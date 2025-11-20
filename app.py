@@ -1,11 +1,22 @@
 import os
 import sqlite3
-from flask import (
-    Flask, render_template, request, redirect,
-    url_for, flash, session
-)
+from io import BytesIO
 from datetime import datetime
 from typing import Optional, List, Tuple
+
+from flask import (
+    Flask,
+    render_template,
+    request,
+    redirect,
+    url_for,
+    flash,
+    session,
+    send_file,
+    abort,
+)
+
+from docx import Document
 
 from portal_db import (
     init_portal_db,
@@ -15,10 +26,27 @@ from portal_db import (
     delete_portal_request,
 )
 
-from portal_db import init_portal_db, insert_portal_request, get_all_portal_requests
-from cert_db import init_cert_db, insert_cert_request, get_all_cert_requests, delete_cert_request
-from ecp_db import init_ecp_db, insert_ecp_request, get_all_ecp_requests, delete_ecp_request
-from event_db import init_event_db, insert_event_request, get_all_event_requests, delete_event_request
+from cert_db import (
+    init_cert_db,
+    insert_cert_request,
+    get_all_cert_requests,
+    delete_cert_request,
+    get_cert_request_by_id,   # для выгрузки в Word
+)
+
+from ecp_db import (
+    init_ecp_db,
+    insert_ecp_request,
+    get_all_ecp_requests,
+    delete_ecp_request,
+)
+
+from event_db import (
+    init_event_db,
+    insert_event_request,
+    get_all_event_requests,
+    delete_event_request,
+)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "change-me-in-production")
@@ -30,6 +58,7 @@ init_ecp_db()
 init_event_db()
 
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "GTYBC")  # для демо GTYBC[th]
+
 
 @app.route("/")
 def index():
@@ -53,7 +82,6 @@ def portal_request():
             flash("Пожалуйста, заполните ФИО и описание проблемы.", "error")
             return redirect(url_for("portal_request"))
 
-        # В реальном мини-приложении сюда можно добавить user_id из WebApp.initData
         insert_portal_request(
             user_id=None,
             full_name=full_name,
@@ -76,35 +104,7 @@ def portal_request():
     )
 
 
-# --- Админ: логин и просмотр заявок из отдельной БД ---
-
-@app.route("/admin/cert-requests/<int:req_id>/delete", methods=["POST"])
-def admin_cert_delete(req_id):
-    # если у тебя уже есть глобальный before_request на /admin, 
-    # отдельная проверка не обязательна, но можно оставить:
-    # if session.get("role") != "admin": ...
-
-    delete_cert_request(req_id)
-    flash(f"Заявка на справку #{req_id} удалена.", "success")
-    return redirect(url_for("admin_cert_requests"))
-
-@app.route("/admin/ecp-requests/<int:req_id>/delete", methods=["POST"])
-def admin_ecp_delete(req_id):
-    delete_ecp_request(req_id)
-    flash(f"Заявка на ЭЦП #{req_id} удалена.", "success")
-    return redirect(url_for("admin_ecp_requests"))
-
-@app.route("/admin/event-requests/<int:req_id>/delete", methods=["POST"])
-def admin_event_delete(req_id):
-    delete_event_request(req_id)
-    flash(f"Заявка на мероприятие #{req_id} удалена.", "success")
-    return redirect(url_for("admin_event_requests"))
-
-@app.route("/admin/logout")
-def admin_logout():
-    session.pop("is_admin", None)
-    flash("Вы вышли из админ-панели.", "success")
-    return redirect(url_for("index"))
+# ---------- 1.1. Админ: защита маршрутов ----------
 
 @app.before_request
 def protect_admin_routes():
@@ -114,184 +114,8 @@ def protect_admin_routes():
         if not session.get("is_admin"):
             return redirect(url_for("admin_login"))
 
-@app.route("/admin/event-requests")
-def admin_event_requests():
-    if not session.get("is_admin"):
-        flash("Требуется авторизация администратора.", "error")
-        return redirect(url_for("admin_login"))
 
-    requests_list = get_all_event_requests()
-    return render_template(
-        "admin_event_list.html",
-        title="Мероприятия (мультимедиа)",
-        header="Мультимедийные мероприятия",
-        show_back=True,
-        requests_list=requests_list,
-    )
-
-@app.route("/admin/ecp-requests")
-def admin_ecp_requests():
-    if not session.get("is_admin"):
-        flash("Требуется авторизация администратора.", "error")
-        return redirect(url_for("admin_login"))
-
-    requests_list = get_all_ecp_requests()
-    return render_template(
-        "admin_ecp_list.html",
-        title="Запись на ЭЦП",
-        header="Запись на ЭЦП",
-        show_back=True,
-        requests_list=requests_list,
-    )
-
-@app.route("/event-multimedia", methods=["GET", "POST"])
-def event_multimedia():
-    roles = [
-        "Студент",
-        "Сотрудник",
-        "Студсовет / студорганизация",
-        "Подразделение университета",
-        "Внешний организатор (по согласованию)",
-    ]
-
-    event_types = [
-        "Лекция / семинар",
-        "Конференция / круглый стол",
-        "Культурное мероприятие (концерт, творческий вечер)",
-        "Презентация / защита проекта",
-        "Конкурс / олимпиада",
-        "Другое",
-    ]
-
-    audience_types = [
-        "Внутреннее (для студентов / сотрудников вуза)",
-        "Открытое (для внешних гостей)",
-        "Смешанная аудитория",
-    ]
-
-    participants_ranges = [
-        "до 20 человек",
-        "20–50 человек",
-        "50–100 человек",
-        "100–200 человек",
-        "200+ человек",
-    ]
-
-    multimedia_options = [
-        "Проектор / экран",
-        "Акустическая система (звук)",
-        "Радиомикрофоны",
-        "Проводные микрофоны",
-        "Запись видео",
-        "Онлайн-трансляция",
-        "Фоновая музыка",
-        "Технический специалист на площадке",
-        "Другое (указать в комментарии)",
-    ]
-
-    if request.method == "POST":
-        full_name = request.form.get("full_name", "").strip()
-        role = request.form.get("role", "").strip()
-        event_title = request.form.get("event_title", "").strip()
-        event_type = request.form.get("event_type", "").strip()
-        audience_type = request.form.get("audience_type", "").strip()
-        event_date = request.form.get("event_date", "").strip()
-        start_time = request.form.get("start_time", "").strip()
-        end_time = request.form.get("end_time", "").strip()
-        location = request.form.get("location", "").strip()
-        expected_participants = request.form.get("expected_participants", "").strip()
-        multimedia_needs_list = request.form.getlist("multimedia_needs")
-        multimedia_needs = ", ".join(multimedia_needs_list) if multimedia_needs_list else ""
-        needs_recording = request.form.get("needs_recording", "").strip()
-        needs_streaming = request.form.get("needs_streaming", "").strip()
-        email = request.form.get("email", "").strip()
-        phone = request.form.get("phone", "").strip()
-        comment = request.form.get("comment", "").strip()
-
-        # Простая обязательная валидация
-        if not (full_name and event_title and event_date and start_time and phone):
-            flash("Заполните ФИО, название мероприятия, дату, время начала и телефон.", "error")
-            return redirect(url_for("event_multimedia"))
-
-        insert_event_request(
-            full_name=full_name,
-            role=role,
-            event_title=event_title,
-            event_type=event_type,
-            audience_type=audience_type,
-            event_date=event_date,
-            start_time=start_time,
-            end_time=end_time,
-            location=location,
-            expected_participants=expected_participants,
-            multimedia_needs=multimedia_needs,
-            needs_recording=needs_recording,
-            needs_streaming=needs_streaming,
-            email=email,
-            phone=phone,
-            comment=comment,
-        )
-
-        flash("Заявка на мультимедийное сопровождение мероприятия отправлена.", "success")
-        return redirect(url_for("index"))
-
-    return render_template(
-        "event_multimedia.html",
-        title="Заявка на мероприятие",
-        header="Мультимедийное сопровождение",
-        show_back=True,
-        roles=roles,
-        event_types=event_types,
-        audience_types=audience_types,
-        participants_ranges=participants_ranges,
-        multimedia_options=multimedia_options,
-    )
-
-@app.route("/admin/cert-requests")
-def admin_cert_requests():
-    if not session.get("is_admin"):
-        flash("Требуется авторизация администратора.", "error")
-        return redirect(url_for("admin_login"))
-
-    requests_list = get_all_cert_requests()
-    return render_template(
-        "admin_cert_list.html",
-        title="Заявки на справки",
-        header="Заявки на справки",
-        show_back=True,
-        requests_list=requests_list,
-    )
-
-@app.route("/admin")
-def admin_home():
-    if not session.get("is_admin"):
-        flash("Требуется авторизация администратора.", "error")
-        return redirect(url_for("admin_login"))
-
-    return render_template(
-        "admin_home.html",
-        title="Админ-панель",
-        header="Админ-панель",
-        show_back=True,
-    )
-
-@app.route("/admin/login", methods=["GET", "POST"])
-def admin_login():
-    if request.method == "POST":
-        password = request.form.get("password", "")
-        if password == ADMIN_PASSWORD:
-            session["is_admin"] = True
-            return redirect(url_for("admin_home"))
-        flash("Неверный пароль администратора.", "error")
-        return redirect(url_for("admin_login"))
-
-    return render_template(
-        "portal_admin_login.html",
-        title="Вход администратора",
-        header="Админ-панель",
-        show_back=True,
-    )
-
+# ---------- 1.2. Админ: заявки портала ----------
 
 @app.route("/admin/portal-requests")
 def portal_admin_list():
@@ -305,8 +129,10 @@ def portal_admin_list():
         title="Заявки на портал",
         header="Заявки на портал",
         show_back=True,
+        back_url=url_for("admin_home"),
         requests_list=requests_list,
     )
+
 
 @app.route("/admin/portal-requests/<int:req_id>/status", methods=["POST"])
 def portal_admin_update_status(req_id):
@@ -335,6 +161,7 @@ def portal_admin_delete(req_id):
     delete_portal_request(req_id)
     flash(f"Заявка #{req_id} удалена.", "success")
     return redirect(url_for("portal_admin_list"))
+
 
 # ---------- 2. Заказ справок для студентов ----------
 
@@ -417,6 +244,116 @@ def student_certificate():
         courses=courses,
     )
 
+
+# ---------- 2.1. Админ: заявки на справки ----------
+
+@app.route("/admin/cert-requests")
+def admin_cert_requests():
+    if not session.get("is_admin"):
+        flash("Требуется авторизация администратора.", "error")
+        return redirect(url_for("admin_login"))
+
+    requests_list = get_all_cert_requests()
+    return render_template(
+        "admin_cert_list.html",
+        title="Заявки на справки",
+        header="Заявки на справки",
+        show_back=True,
+        back_url=url_for("admin_home"),
+        requests_list=requests_list,
+    )
+
+
+@app.route("/admin/cert-requests/<int:req_id>/delete", methods=["POST"])
+def admin_cert_delete(req_id):
+    delete_cert_request(req_id)
+    flash(f"Заявка на справку #{req_id} удалена.", "success")
+    return redirect(url_for("admin_cert_requests"))
+
+
+# --- Выгрузка заявки на справку в .docx (Word) ---
+
+@app.route("/admin/cert-requests/<int:req_id>/word")
+def admin_cert_export_word(req_id: int):
+    row = get_cert_request_by_id(req_id)
+    if row is None:
+        abort(404)
+
+    (
+        id_,
+        created_at,
+        cert_type,
+        full_name,
+        birth_date,
+        student_id,
+        faculty,
+        program,
+        course,
+        form_of_study,
+        funding,
+        period_from,
+        period_to,
+        language,
+        pickup_method,
+        email,
+        phone,
+        comment,
+    ) = row
+
+    doc = Document()
+
+    # Заголовок
+    doc.add_heading(f"Заявка на справку #{id_}", level=1)
+
+    # Дата создания
+    p_created = doc.add_paragraph()
+    p_created.add_run("Создано: ").bold = True
+    p_created.add_run(created_at or "")
+
+    doc.add_paragraph()
+
+    fields = [
+        ("Тип справки", cert_type),
+        ("ФИО", full_name),
+        ("Дата рождения", birth_date),
+        ("Номер студенческого билета", student_id),
+        ("Факультет / институт", faculty),
+        ("Направление / специальность", program),
+        ("Курс", course),
+        ("Форма обучения", form_of_study),
+        ("Основание обучения", funding),
+        ("Период обучения с", period_from),
+        ("Период обучения по", period_to),
+        ("Язык справки", language),
+        ("Способ получения", pickup_method),
+        ("E-mail", email),
+        ("Телефон", phone),
+        ("Комментарий", comment),
+    ]
+
+    for label, value in fields:
+        if value:
+            p = doc.add_paragraph()
+            p.add_run(f"{label}: ").bold = True
+            p.add_run(str(value))
+
+    file_stream = BytesIO()
+    doc.save(file_stream)
+    file_stream.seek(0)
+
+    safe_name = (full_name or "").replace(" ", "_")[:50] or "request"
+    filename = f"cert_{id_}_{safe_name}.docx"
+
+    return send_file(
+        file_stream,
+        as_attachment=True,
+        download_name=filename,
+        mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+
+
+# ---------- 3. ЭЦП ----------
+
 @app.route("/ecp-support", methods=["GET", "POST"])
 def ecp_support():
     roles = [
@@ -459,7 +396,6 @@ def ecp_support():
         snils = request.form.get("snils", "").strip()
         comment = request.form.get("comment", "").strip()
 
-        # Простая валидация
         if not (full_name and phone and preferred_date and time_slot):
             flash("Заполните ФИО, телефон, дату и время записи.", "error")
             return redirect(url_for("ecp_support"))
@@ -492,6 +428,203 @@ def ecp_support():
         time_slots=time_slots,
     )
 
+
+# ---------- 4. Мультимедийные мероприятия ----------
+
+@app.route("/event-multimedia", methods=["GET", "POST"])
+def event_multimedia():
+    roles = [
+        "Студент",
+        "Сотрудник",
+        "Студсовет / студорганизация",
+        "Подразделение университета",
+        "Внешний организатор (по согласованию)",
+    ]
+
+    event_types = [
+        "Лекция / семинар",
+        "Конференция / круглый стол",
+        "Культурное мероприятие (концерт, творческий вечер)",
+        "Презентация / защита проекта",
+        "Конкурс / олимпиада",
+        "Другое",
+    ]
+
+    audience_types = [
+        "Внутреннее (для студентов / сотрудников вуза)",
+        "Открытое (для внешних гостей)",
+        "Смешанная аудитория",
+    ]
+
+    participants_ranges = [
+        "до 20 человек",
+        "20–50 человек",
+        "50–100 человек",
+        "100–200 человек",
+        "200+ человек",
+    ]
+
+    multimedia_options = [
+        "Проектор / экран",
+        "Акустическая система (звук)",
+        "Радиомикрофоны",
+        "Проводные микрофоны",
+        "Запись видео",
+        "Онлайн-трансляция",
+        "Фоновая музыка",
+        "Технический специалист на площадке",
+        "Другое (указать в комментарии)",
+    ]
+
+    if request.method == "POST":
+        full_name = request.form.get("full_name", "").strip()
+        role = request.form.get("role", "").strip()
+        event_title = request.form.get("event_title", "").strip()
+        event_type = request.form.get("event_type", "").strip()
+        audience_type = request.form.get("audience_type", "").strip()
+        event_date = request.form.get("event_date", "").strip()
+        start_time = request.form.get("start_time", "").strip()
+        end_time = request.form.get("end_time", "").strip()
+        location = request.form.get("location", "").strip()
+        expected_participants = request.form.get("expected_participants", "").strip()
+        multimedia_needs_list = request.form.getlist("multimedia_needs")
+        multimedia_needs = ", ".join(multimedia_needs_list) if multimedia_needs_list else ""
+        needs_recording = request.form.get("needs_recording", "").strip()
+        needs_streaming = request.form.get("needs_streaming", "").strip()
+        email = request.form.get("email", "").strip()
+        phone = request.form.get("phone", "").strip()
+        comment = request.form.get("comment", "").strip()
+
+        if not (full_name and event_title and event_date and start_time and phone):
+            flash("Заполните ФИО, название мероприятия, дату, время начала и телефон.", "error")
+            return redirect(url_for("event_multimedia"))
+
+        insert_event_request(
+            full_name=full_name,
+            role=role,
+            event_title=event_title,
+            event_type=event_type,
+            audience_type=audience_type,
+            event_date=event_date,
+            start_time=start_time,
+            end_time=end_time,
+            location=location,
+            expected_participants=expected_participants,
+            multimedia_needs=multimedia_needs,
+            needs_recording=needs_recording,
+            needs_streaming=needs_streaming,
+            email=email,
+            phone=phone,
+            comment=comment,
+        )
+
+        flash("Заявка на мультимедийное сопровождение мероприятия отправлена.", "success")
+        return redirect(url_for("index"))
+
+    return render_template(
+        "event_multimedia.html",
+        title="Заявка на мероприятие",
+        header="Мультимедийное сопровождение",
+        show_back=True,
+        roles=roles,
+        event_types=event_types,
+        audience_types=audience_types,
+        participants_ranges=participants_ranges,
+        multimedia_options=multimedia_options,
+    )
+
+
+@app.route("/admin/event-requests")
+def admin_event_requests():
+    if not session.get("is_admin"):
+        flash("Требуется авторизация администратора.", "error")
+        return redirect(url_for("admin_login"))
+
+    requests_list = get_all_event_requests()
+    return render_template(
+        "admin_event_list.html",
+        title="Мероприятия (мультимедиа)",
+        header="Мультимедийные мероприятия",
+        show_back=True,
+        back_url=url_for("admin_home"),
+        requests_list=requests_list,
+    )
+
+
+@app.route("/admin/event-requests/<int:req_id>/delete", methods=["POST"])
+def admin_event_delete(req_id):
+    delete_event_request(req_id)
+    flash(f"Заявка на мероприятие #{req_id} удалена.", "success")
+    return redirect(url_for("admin_event_requests"))
+
+
+# ---------- 5. Админ: ЭЦП заявки ----------
+
+@app.route("/admin/ecp-requests")
+def admin_ecp_requests():
+    if not session.get("is_admin"):
+        flash("Требуется авторизация администратора.", "error")
+        return redirect(url_for("admin_login"))
+
+    requests_list = get_all_ecp_requests()
+    return render_template(
+        "admin_ecp_list.html",
+        title="Записи на ЭЦП",
+        header="Записи на ЭЦП",
+        show_back=True,
+        back_url=url_for("admin_home"),
+        requests_list=requests_list,
+    )
+
+
+@app.route("/admin/ecp-requests/<int:req_id>/delete", methods=["POST"])
+def admin_ecp_delete(req_id):
+    delete_ecp_request(req_id)
+    flash(f"Заявка на ЭЦП #{req_id} удалена.", "success")
+    return redirect(url_for("admin_ecp_requests"))
+
+
+# ---------- 6. Админ: вход / выход / домашняя ----------
+
+@app.route("/admin")
+def admin_home():
+    if not session.get("is_admin"):
+        flash("Требуется авторизация администратора.", "error")
+        return redirect(url_for("admin_login"))
+
+    return render_template(
+        "admin_home.html",
+        title="Админ-панель",
+        header="Админ-панель",
+        show_back=False,   # на главной админке "назад" не нужен
+    )
+
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        if password == ADMIN_PASSWORD:
+            session["is_admin"] = True
+            return redirect(url_for("admin_home"))
+        flash("Неверный пароль администратора.", "error")
+        return redirect(url_for("admin_login"))
+
+    return render_template(
+        "portal_admin_login.html",
+        title="Вход администратора",
+        header="Админ-панель",
+        show_back=True,
+    )
+
+
+@app.route("/admin/logout")
+def admin_logout():
+    session.pop("is_admin", None)
+    flash("Вы вышли из админ-панели.", "success")
+    return redirect(url_for("index"))
+
+
 # ---------- запуск ----------
 
 if __name__ == "__main__":
@@ -499,8 +632,9 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=443,
         ssl_context=(
-            "/root/.acme.sh/penis.ilable.ru_ecc/penis.ilable.ru.cer",   # сертификат
-            "/root/.acme.sh/penis.ilable.ru_ecc/penis.ilable.ru.key"      # приватный ключ
+            "/root/.acme.sh/penis.ilable.ru_ecc/penis.ilable.ru.cer",
+            "/root/.acme.sh/penis.ilable.ru_ecc/penis.ilable.ru.key",
         ),
-        debug=True
+        debug=True,
     )
+

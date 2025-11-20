@@ -8,12 +8,28 @@
             {% set id, created_at, cert_type, full_name, birth_date,
                      student_id, faculty, program, course,
                      form_of_study, funding, period_from, period_to,
-                     language, pickup_method, email, phone, comment = r %}
+                     language, pickup_method, email, phone, comment, status = r %}
+
+            {# Приводим статус к удобным надписям #}
+            {% set status_map = {
+                'new': 'ожидает',
+                'ожидает': 'ожидает',
+                'в процессе': 'в процессе',
+                'выполнено': 'выполнено'
+            } %}
+            {% set status_label = status_map.get(status, status or 'ожидает') %}
+
+            {# Класс цвета бейджа #}
+            {% set badge_class =
+                'badge-waiting' if status_label == 'ожидает' else
+                'badge-progress' if status_label == 'в процессе' else
+                'badge-done'
+            %}
 
             <li class="card">
                 <div class="card-header">
                     <span class="card-title">#{{ id }} — {{ full_name }}</span>
-                    <span class="badge badge-waiting">{{ cert_type or 'Справка' }}</span>
+                    <span class="badge {{ badge_class }}">{{ status_label }}</span>
                 </div>
 
                 <div class="card-meta">
@@ -23,6 +39,9 @@
                 </div>
 
                 <div class="card-body">
+                    {% if cert_type %}
+                        <div class="card-line"><strong>Тип справки:</strong> {{ cert_type }}</div>
+                    {% endif %}
                     {% if birth_date %}
                         <div class="card-line"><strong>Дата рождения:</strong> {{ birth_date }}</div>
                     {% endif %}
@@ -62,6 +81,35 @@
                 </div>
 
                 <div class="card-footer">
+                    {# Форма изменения статуса #}
+                    <form class="inline-form"
+                          method="post"
+                          action="{{ url_for('admin_cert_update_status', req_id=id) }}">
+                        <label>
+                            <span class="inline-label">Статус:</span>
+                            <select name="status">
+                                <option value="ожидает"
+                                        {% if status_label == 'ожидает' %}selected{% endif %}>
+                                    Ожидает
+                                </option>
+                                <option value="в процессе"
+                                        {% if status_label == 'в процессе' %}selected{% endif %}>
+                                    В процессе
+                                </option>
+                                <option value="выполнено"
+                                        {% if status_label == 'выполнено' %}selected{% endif %}>
+                                    Выполнено
+                                </option>
+                            </select>
+                        </label>
+                        <button type="submit" class="secondary-btn">Сохранить</button>
+                    </form>
+
+                    <a href="{{ url_for('admin_cert_export_word', req_id=id) }}"
+                       class="secondary-btn">
+                        Выгрузить в Word
+                    </a>
+
                     <form class="inline-form"
                           method="post"
                           action="{{ url_for('admin_cert_delete', req_id=id) }}"

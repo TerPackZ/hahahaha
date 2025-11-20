@@ -64,15 +64,15 @@
                             <span class="inline-label">Статус:</span>
                             <select name="status">
                                 <option value="ожидает"
-                                    {% if status_label == 'ожидает' %}selected{% endif %}>
+                                        {% if status_label == 'ожидает' %}selected{% endif %}>
                                     Ожидает
                                 </option>
                                 <option value="в процессе"
-                                    {% if status_label == 'в процессе' %}selected{% endif %}>
+                                        {% if status_label == 'в процессе' %}selected{% endif %}>
                                     В процессе
                                 </option>
                                 <option value="выполнено"
-                                    {% if status_label == 'выполнено' %}selected{% endif %}>
+                                        {% if status_label == 'выполнено' %}selected{% endif %}>
                                     Выполнено
                                 </option>
                             </select>
@@ -94,3 +94,4 @@
     </ul>
 {% endif %}
 {% endblock %}
+

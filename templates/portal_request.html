@@ -49,7 +49,17 @@
 
     <label class="form-field">
         <span>Телефон</span>
-        <input type="tel" name="phone" placeholder="+7…">
+        <input
+            type="tel"
+            name="phone"
+            id="phone"
+            placeholder="Только цифры, 10 символов"
+            minlength="11"
+            maxlength="11"
+            pattern="\d{11}"
+            inputmode="numeric"
+            required
+        >
     </label>
 
     <label class="form-field">
@@ -98,8 +108,32 @@ document.addEventListener('DOMContentLoaded', function () {
     const closeBtn = document.getElementById('consent-modal-close');
     const consentText = document.getElementById('consent-text');
     const acceptBtn = document.getElementById('accept-consent-btn');
+    const phoneInput = document.getElementById('phone');
 
     let scrolledToBottom = false;
+
+    // ====== ОГРАНИЧЕНИЕ ПОЛЯ ТЕЛЕФОНА ======
+    // Разрешаем только цифры и обрезаем до 10 символов
+    phoneInput.addEventListener('input', function () {
+        let digits = this.value.replace(/\D/g, ''); // убираем всё, что не цифра
+        digits = digits.slice(0, 11);               // максимум 10 символов
+        this.value = digits;
+    });
+
+    // Дополнительно блокируем ввод нецифровых символов с клавиатуры
+    phoneInput.addEventListener('keydown', function (e) {
+        const allowedKeys = [
+            'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight',
+            'Tab', 'Home', 'End'
+        ];
+
+        if (allowedKeys.includes(e.key)) return;
+
+        if (!/^\d$/.test(e.key) || this.value.length >= 11) {
+            e.preventDefault();
+        }
+    });
+    // ====== /ОГРАНИЧЕНИЕ ПОЛЯ ТЕЛЕФОНА ======
 
     // Сохраняем оригинальное поведение кнопки, но добавляем защиту
     const originalSubmitHandler = () => {
@@ -107,6 +141,13 @@ document.addEventListener('DOMContentLoaded', function () {
             alert('Пожалуйста, примите согласие на обработку персональных данных.');
             return false;
         }
+
+        // проверим длину телефона на всякий случай
+        if (phoneInput.value.length !== 11) {
+            alert('Введите номер телефона из 10 цифр.');
+            return false;
+        }
+
         return true;
     };
 
@@ -146,12 +187,7 @@ document.addEventListener('DOMContentLoaded', function () {
         consentCheckbox.disabled = false;
         modal.style.display = 'none';
     });
-
-    // Блокируем отправку, если чекбокс не отмечен (для уверенности)
-    // Но не меняем внешний вид кнопки, если в вашем CSS уже есть :disabled-стили
-    // Чтобы не сломать дизайн — просто делаем кнопку "некликабельной через JS", но не disabled
-    // Однако, так как чекбокс required — браузер сам не даст отправить. Но на всякий случай:
-    // Мы уже ловим submit выше.
 });
 </script>
 {% endblock %}
+
