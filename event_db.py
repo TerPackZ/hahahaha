@@ -1,5 +1,5 @@
 import sqlite3
-from typing import List, Tuple  # ← добавь, если ещё нет
+from typing import List, Tuple
 
 EVENT_DB_PATH = "event_requests.db"
 
@@ -7,9 +7,11 @@ EVENT_DB_PATH = "event_requests.db"
 def get_conn():
     return sqlite3.connect(EVENT_DB_PATH)
 
+
 def init_event_db():
     conn = get_conn()
     cur = conn.cursor()
+    # Базовое создание (для новых установок)
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS event_requests (
@@ -36,6 +38,19 @@ def init_event_db():
         """
     )
     conn.commit()
+
+    # Мягкая миграция: на случай, если таблица была создана раньше без status
+    cur.execute("PRAGMA table_info(event_requests)")
+    columns = [row[1] for row in cur.fetchall()]
+    if "status" not in columns:
+        cur.execute(
+            """
+            ALTER TABLE event_requests
+            ADD COLUMN status TEXT DEFAULT 'ожидает'
+            """
+        )
+        conn.commit()
+
     conn.close()
 
 
@@ -92,7 +107,17 @@ def insert_event_request(
     conn.commit()
     conn.close()
 
+
 def get_all_event_requests() -> List[Tuple]:
+    """
+    Порядок полей:
+    id, created_at,
+    full_name, role, event_title, event_type,
+    audience_type, event_date, start_time, end_time,
+    location, expected_participants,
+    multimedia_needs, needs_recording, needs_streaming,
+    email, phone, comment, status
+    """
     conn = get_conn()
     cur = conn.cursor()
     cur.execute(
@@ -102,7 +127,7 @@ def get_all_event_requests() -> List[Tuple]:
                audience_type, event_date, start_time, end_time,
                location, expected_participants,
                multimedia_needs, needs_recording, needs_streaming,
-               email, phone, comment
+               email, phone, comment, status
         FROM event_requests
         ORDER BY created_at DESC
         """
@@ -111,9 +136,23 @@ def get_all_event_requests() -> List[Tuple]:
     conn.close()
     return rows
 
+
 def delete_event_request(req_id: int):
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("DELETE FROM event_requests WHERE id = ?", (req_id,))
     conn.commit()
     conn.close()
+
+
+def update_event_status(req_id: int, status: str) -> None:
+    """Обновить статус заявки на мероприятие."""
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute(
+        "UPDATE event_requests SET status = ? WHERE id = ?",
+        (status, req_id),
+    )
+    conn.commit()
+    conn.close()
+

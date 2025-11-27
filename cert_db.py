@@ -11,6 +11,7 @@ def get_conn():
 def init_cert_db():
     conn = get_conn()
     cur = conn.cursor()
+    # Базовое создание таблицы (для новых установок)
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS cert_requests (
@@ -36,6 +37,19 @@ def init_cert_db():
         """
     )
     conn.commit()
+
+    # Мягкая миграция: добавляем колонку status, если её нет
+    cur.execute("PRAGMA table_info(cert_requests)")
+    columns = [row[1] for row in cur.fetchall()]
+    if "status" not in columns:
+        cur.execute(
+            """
+            ALTER TABLE cert_requests
+            ADD COLUMN status TEXT DEFAULT 'ожидает'
+            """
+        )
+        conn.commit()
+
     conn.close()
 
 
@@ -57,6 +71,10 @@ def insert_cert_request(
     phone: str,
     comment: str,
 ) -> None:
+    """
+    Вставка новой заявки.
+    Статус по умолчанию будет 'ожидает' (задаётся в БД).
+    """
     conn = get_conn()
     cur = conn.cursor()
     cur.execute(
@@ -92,6 +110,14 @@ def insert_cert_request(
 
 
 def get_all_cert_requests() -> List[Tuple]:
+    """
+    Вернуть все заявки на справки.
+    Порядок полей:
+    id, created_at, cert_type, full_name, birth_date,
+    student_id, faculty, program, course,
+    form_of_study, funding, period_from, period_to,
+    language, pickup_method, email, phone, comment, status
+    """
     conn = get_conn()
     cur = conn.cursor()
     cur.execute(
@@ -99,7 +125,7 @@ def get_all_cert_requests() -> List[Tuple]:
         SELECT id, created_at, cert_type, full_name, birth_date,
                student_id, faculty, program, course,
                form_of_study, funding, period_from, period_to,
-               language, pickup_method, email, phone, comment
+               language, pickup_method, email, phone, comment, status
         FROM cert_requests
         ORDER BY created_at DESC
         """
@@ -121,7 +147,7 @@ def get_cert_request_by_id(req_id: int) -> Optional[Tuple]:
         SELECT id, created_at, cert_type, full_name, birth_date,
                student_id, faculty, program, course,
                form_of_study, funding, period_from, period_to,
-               language, pickup_method, email, phone, comment
+               language, pickup_method, email, phone, comment, status
         FROM cert_requests
         WHERE id = ?
         """,
@@ -137,6 +163,18 @@ def delete_cert_request(req_id: int) -> None:
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("DELETE FROM cert_requests WHERE id = ?", (req_id,))
+    conn.commit()
+    conn.close()
+
+
+def update_cert_status(req_id: int, status: str) -> None:
+    """Обновить статус заявки (ожидает / в процессе / выполнено)."""
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute(
+        "UPDATE cert_requests SET status = ? WHERE id = ?",
+        (status, req_id),
+    )
     conn.commit()
     conn.close()
 

@@ -10,12 +10,28 @@
                      audience_type, event_date, start_time, end_time,
                      location, expected_participants,
                      multimedia_needs, needs_recording, needs_streaming,
-                     email, phone, comment = r %}
+                     email, phone, comment, status = r %}
+
+            {# Приводим статус к удобным надписям #}
+            {% set status_map = {
+                'new': 'ожидает',
+                'ожидает': 'ожидает',
+                'в процессе': 'в процессе',
+                'выполнено': 'выполнено'
+            } %}
+            {% set status_label = status_map.get(status, status or 'ожидает') %}
+
+            {# Класс цвета бейджа #}
+            {% set badge_class =
+                'badge-waiting' if status_label == 'ожидает' else
+                'badge-progress' if status_label == 'в процессе' else
+                'badge-done'
+            %}
 
             <li class="card">
                 <div class="card-header">
                     <span class="card-title">#{{ id }} — {{ event_title }}</span>
-                    <span class="badge badge-waiting">Мероприятие</span>
+                    <span class="badge {{ badge_class }}">{{ status_label }}</span>
                 </div>
 
                 <div class="card-meta">
@@ -68,6 +84,30 @@
                 </div>
 
                 <div class="card-footer">
+                    {# Форма изменения статуса #}
+                    <form class="inline-form"
+                          method="post"
+                          action="{{ url_for('admin_event_update_status', req_id=id) }}">
+                        <label>
+                            <span class="inline-label">Статус:</span>
+                            <select name="status">
+                                <option value="ожидает"
+                                        {% if status_label == 'ожидает' %}selected{% endif %}>
+                                    Ожидает
+                                </option>
+                                <option value="в процессе"
+                                        {% if status_label == 'в процессе' %}selected{% endif %}>
+                                    В процессе
+                                </option>
+                                <option value="выполнено"
+                                        {% if status_label == 'выполнено' %}selected{% endif %}>
+                                    Выполнено
+                                </option>
+                            </select>
+                        </label>
+                        <button type="submit" class="secondary-btn">Сохранить</button>
+                    </form>
+
                     <form class="inline-form"
                           method="post"
                           action="{{ url_for('admin_event_delete', req_id=id) }}"

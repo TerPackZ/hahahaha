@@ -4,6 +4,8 @@ from io import BytesIO
 from datetime import datetime
 from typing import Optional, List, Tuple
 
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+
 from flask import (
     Flask,
     render_template,
@@ -32,6 +34,7 @@ from cert_db import (
     get_all_cert_requests,
     delete_cert_request,
     get_cert_request_by_id,   # для выгрузки в Word
+    update_cert_status,       # для смены статуса
 )
 
 from ecp_db import (
@@ -39,6 +42,7 @@ from ecp_db import (
     insert_ecp_request,
     get_all_ecp_requests,
     delete_ecp_request,
+    update_ecp_status,   # ← добавили
 )
 
 from event_db import (
@@ -46,6 +50,7 @@ from event_db import (
     insert_event_request,
     get_all_event_requests,
     delete_event_request,
+    update_event_status,   # ← добавить
 )
 
 app = Flask(__name__)
@@ -65,7 +70,43 @@ def index():
     return render_template("index.html", title="Университетский сервис")
 
 
+
 # ---------- 1. Обработка заявок на портал ----------
+@app.route("/admin/event-requests/<int:req_id>/status", methods=["POST"])
+def admin_event_update_status(req_id: int):
+    if not session.get("is_admin"):
+        flash("Требуется авторизация администратора.", "error")
+        return redirect(url_for("admin_login"))
+
+    status = request.form.get("status", "").strip()
+    allowed_statuses = ["ожидает", "в процессе", "выполнено"]
+
+    if status not in allowed_statuses:
+        flash("Некорректный статус.", "error")
+    else:
+        update_event_status(req_id, status)
+        flash(f"Статус заявки на мероприятие #{req_id} обновлён.", "success")
+
+    return redirect(url_for("admin_event_requests"))
+
+
+@app.route("/admin/ecp-requests/<int:req_id>/status", methods=["POST"])
+def admin_ecp_update_status(req_id: int):
+    if not session.get("is_admin"):
+        flash("Требуется авторизация администратора.", "error")
+        return redirect(url_for("admin_login"))
+
+    status = request.form.get("status", "").strip()
+    allowed_statuses = ["ожидает", "в процессе", "выполнено"]
+
+    if status not in allowed_statuses:
+        flash("Некорректный статус.", "error")
+    else:
+        update_ecp_status(req_id, status)
+        flash(f"Статус записи на ЭЦП #{req_id} обновлён.", "success")
+
+    return redirect(url_for("admin_ecp_requests"))
+
 
 @app.route("/portal-request", methods=["GET", "POST"])
 def portal_request():
@@ -264,6 +305,24 @@ def admin_cert_requests():
     )
 
 
+@app.route("/admin/cert-requests/<int:req_id>/status", methods=["POST"])
+def admin_cert_update_status(req_id: int):
+    if not session.get("is_admin"):
+        flash("Требуется авторизация администратора.", "error")
+        return redirect(url_for("admin_login"))
+
+    status = request.form.get("status", "").strip()
+    allowed_statuses = ["ожидает", "в процессе", "выполнено"]
+
+    if status not in allowed_statuses:
+        flash("Некорректный статус.", "error")
+    else:
+        update_cert_status(req_id, status)
+        flash(f"Статус заявки на справку #{req_id} обновлён.", "success")
+
+    return redirect(url_for("admin_cert_requests"))
+
+
 @app.route("/admin/cert-requests/<int:req_id>/delete", methods=["POST"])
 def admin_cert_delete(req_id):
     delete_cert_request(req_id)
@@ -298,45 +357,114 @@ def admin_cert_export_word(req_id: int):
         email,
         phone,
         comment,
+        status,   # статус берём, но используем только при необходимости
     ) = row
 
-    doc = Document()
+    # ----- ВЕТКА 1: спецшаблон для "Справка для военкомата" -----
+    if cert_type == "Справка для военкомата":
+        doc = Document()
 
-    # Заголовок
-    doc.add_heading(f"Заявка на справку #{id_}", level=1)
+        # Шапка организации (можешь поправить под свой вуз)
+        p_org = doc.add_paragraph("Федеральное государственное бюджетное образовательное учреждение\n"
+                                  "высшего образования «Технический университет»")
+        p_org.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
-    # Дата создания
-    p_created = doc.add_paragraph()
-    p_created.add_run("Создано: ").bold = True
-    p_created.add_run(created_at or "")
+        doc.add_paragraph()  # пустая строка
 
-    doc.add_paragraph()
+        # Дата / номер (упрощённо)
+        today_str = datetime.now().strftime("%d.%m.%Y")
+        p_date = doc.add_paragraph(f"«{today_str}»     № ______")
+        p_date.alignment = WD_ALIGN_PARAGRAPH.RIGHT
 
-    fields = [
-        ("Тип справки", cert_type),
-        ("ФИО", full_name),
-        ("Дата рождения", birth_date),
-        ("Номер студенческого билета", student_id),
-        ("Факультет / институт", faculty),
-        ("Направление / специальность", program),
-        ("Курс", course),
-        ("Форма обучения", form_of_study),
-        ("Основание обучения", funding),
-        ("Период обучения с", period_from),
-        ("Период обучения по", period_to),
-        ("Язык справки", language),
-        ("Способ получения", pickup_method),
-        ("E-mail", email),
-        ("Телефон", phone),
-        ("Комментарий", comment),
-    ]
+        # Назначение
+        p_for = doc.add_paragraph("Для предоставления в военный комиссариат")
+        p_for.alignment = WD_ALIGN_PARAGRAPH.RIGHT
 
-    for label, value in fields:
-        if value:
-            p = doc.add_paragraph()
-            p.add_run(f"{label}: ").bold = True
-            p.add_run(str(value))
+        doc.add_paragraph()
 
+        # Заголовок "СПРАВКА"
+        p_title = doc.add_paragraph("СПРАВКА")
+        p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+        doc.add_paragraph()
+
+        # Текст справки
+        # Подготовим аккуратные значения с подстановкой прочерков
+        fn = full_name or "____________________________"
+        bd = birth_date or "____.__.____"
+        fac = faculty or "____________________________"
+        prog = program or "____________________________"
+        crs = course or "___"
+        form = form_of_study or "________________"
+        fund = funding or "______________"
+        p_from = period_from or "____.__.____"
+        p_to = period_to or "____.__.____"
+
+        text1 = (
+            f"Настоящая справка выдана {fn}, {bd} года рождения, в том, что он(она) "
+            f"действительно является студентом(кой) {fac} "
+            f"ФГБОУ ВО «Технический университет» по направлению (специальности) "
+            f"«{prog}», {crs}-го курса, форма обучения — {form}, основание обучения — {fund}."
+        )
+
+        text2 = (
+            f"Обучается в университете в период с {p_from} по {p_to}."
+        )
+
+        text3 = (
+            "Справка выдана для предоставления в военный комиссариат."
+        )
+
+        doc.add_paragraph(text1)
+        doc.add_paragraph()
+        doc.add_paragraph(text2)
+        doc.add_paragraph()
+        doc.add_paragraph(text3)
+
+        doc.add_paragraph()
+        doc.add_paragraph("___________________ /____________________/")  # место для подписи
+
+    # ----- ВЕТКА 2: универсальная справка (как было раньше) -----
+    else:
+        doc = Document()
+
+        # Заголовок
+        doc.add_heading(f"Заявка на справку #{id_}", level=1)
+
+        # Дата создания
+        p_created = doc.add_paragraph()
+        p_created.add_run("Создано: ").bold = True
+        p_created.add_run(created_at or "")
+
+        doc.add_paragraph()
+
+        fields = [
+            ("Тип справки", cert_type),
+            ("ФИО", full_name),
+            ("Дата рождения", birth_date),
+            ("Номер студенческого билета", student_id),
+            ("Факультет / институт", faculty),
+            ("Направление / специальность", program),
+            ("Курс", course),
+            ("Форма обучения", form_of_study),
+            ("Основание обучения", funding),
+            ("Период обучения с", period_from),
+            ("Период обучения по", period_to),
+            ("Язык справки", language),
+            ("Способ получения", pickup_method),
+            ("E-mail", email),
+            ("Телефон", phone),
+            ("Комментарий", comment),
+            ("Статус", status),
+        ]
+
+        for label, value in fields:
+            if value:
+                p = doc.add_paragraph()
+                p.add_run(f"{label}: ").bold = True
+                p.add_run(str(value))
+
+    # ----- сохранение и отдача файла -----
     file_stream = BytesIO()
     doc.save(file_stream)
     file_stream.seek(0)
